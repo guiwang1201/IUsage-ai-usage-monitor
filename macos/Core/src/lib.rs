@@ -82,7 +82,9 @@ pub unsafe extern "C" fn iusage_start(gate: *mut MacGate, now: i64) -> bool {
     true
 }
 
-/// Complete an attempt: status 200 succeeds; 0 is a network failure.
+/// Complete an attempt: status 200 succeeds; 0 is a network failure that may have
+/// reached the server (timeout, dropped connection); 1 is one that provably did not
+/// (name not resolved, cannot connect), retried every 30 s as on Windows.
 /// Other values are HTTP status codes. Retry-After is interpreted only for 429.
 /// # Safety
 /// `gate` must point to writable MacGate storage.
@@ -95,6 +97,7 @@ pub unsafe extern "C" fn iusage_complete(gate: *mut MacGate, now: i64, status: u
     } else {
         let error = match status {
             0 => model::FetchError::Network(String::new()),
+            1 => model::FetchError::Offline(String::new()),
             401 | 403 => model::FetchError::Unauthorized,
             429 => model::FetchError::RateLimited(Some(retry_after)),
             _ => model::FetchError::Http(status),
@@ -269,9 +272,24 @@ mod tests {
         unsafe {
             assert_eq!(iusage_min_gap_secs(), schedule::MIN_GAP_SECS);
             assert!(iusage_start(&mut gate, 1000));
-            assert!(!iusage_start(&mut gate, 1049));
+            let gap = schedule::MIN_GAP_SECS;
+            assert!(!iusage_start(&mut gate, 1000 + gap - 1));
             assert_eq!(gate.last_attempt, 1000);
-            assert!(iusage_can_request(&gate, 1050));
+            assert!(iusage_can_request(&gate, 1000 + gap));
+        }
+    }
+    #[test]
+    fn ffi_offline_retries_quickly_and_keeps_the_backoff() {
+        let mut gate = MacGate { backoff: 120, ..MacGate::default() };
+        unsafe {
+            assert!(iusage_start(&mut gate, 1000));
+            assert!(iusage_complete(&mut gate, 1005, 1, 0, 40));
+            assert_eq!((gate.blocked_until, gate.backoff), (1005 + schedule::OFFLINE_RETRY_SECS, 120));
+            assert!(iusage_can_request(&gate, 1005 + schedule::OFFLINE_RETRY_SECS));
+            // A failure that may have reached the server still backs off.
+            assert!(iusage_start(&mut gate, 1035));
+            assert!(iusage_complete(&mut gate, 1040, 0, 0, 40));
+            assert_eq!((gate.blocked_until, gate.backoff), (1040 + 240, 240));
         }
     }
 
@@ -297,7 +315,7 @@ mod tests {
         assert_eq!(alert_check(&reading(Some((79., five_reset)), Some((10., seven_reset))), &mut announced, [0, 0], now), (0, String::new()));
         // 20% left: one line with the same wording as Windows, then silence.
         let high = reading(Some((80., five_reset)), Some((10., seven_reset)));
-        assert_eq!(alert_check(&high, &mut announced, [five_reset, seven_reset], now), (0, "5 小时额度剩余 20%，2h 后重置".to_string()));
+        assert_eq!(alert_check(&high, &mut announced, [five_reset, seven_reset], now), (0, "5 小时额度剩余 20%，2.0h 后重置".to_string()));
         assert_eq!(announced, [1, 0]);
         assert_eq!(alert_check(&high, &mut announced, [five_reset, seven_reset], now).1, "");
         // 10% and 5% left each fire once.

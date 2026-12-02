@@ -38,3 +38,11 @@ precondition(UsageHTTP.allowed(method: "GET", url: URL(string: "https://claude.a
 for url in ["https://claude.ai/api/organizations/org%2Fother/usage", "https://claude.ai/api/organizations/org/usage?x=1", "https://example.com/api/organizations"] {
     precondition(!UsageHTTP.allowed(method: "GET", url: URL(string: url)!))
 }
+// Only failures that prove nothing reached a server count as offline, as on Windows.
+for code: URLError.Code in [.cannotFindHost, .dnsLookupFailed, .cannotConnectToHost, .notConnectedToInternet] {
+    precondition(UsageHTTP.notSent(URLError(code)) && UsageHTTP.failureStatus(URLError(code)) == 1)
+}
+for error: Error in [URLError(.timedOut), URLError(.networkConnectionLost), URLError(.secureConnectionFailed), UsageHTTP.Failure.tooLarge] {
+    precondition(!UsageHTTP.notSent(error) && UsageHTTP.failureStatus(error) == 0)
+}
+print("PASS: name-resolution and connect failures are offline; timeouts and drops are not")

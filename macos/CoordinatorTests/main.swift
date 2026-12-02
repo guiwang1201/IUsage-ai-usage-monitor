@@ -10,6 +10,11 @@ let coordinator = FetchCoordinator(runtime: runtime, now: { clock }) { url, head
     sends += 1; pending = callback
 }
 var finished = false
+func drain0(_ ready: () -> Bool) {
+    let end = Date().addingTimeInterval(2)
+    while !ready() && Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+    precondition(ready())
+}
 precondition(try! coordinator.fetch(provider: 1, token: "mock", account: nil) { _ in finished = true })
 clock = 1200 // even after the gap, the outstanding request remains unique
 precondition(try! !coordinator.fetch(provider: 1, token: "mock", account: nil) { _ in })
@@ -20,6 +25,25 @@ while !finished && Date() < deadline { RunLoop.main.run(until: Date().addingTime
 precondition(finished && saved.gates[1].blockedUntil == 1800)
 precondition(try! !coordinator.fetch(provider: 1, token: "mock", account: nil) { _ in })
 print("PASS: async coordinator persists reservation, prohibits overlap, and retains 429 cooldown; mock only")
+
+// Offline (nothing reached the server): a fixed 30 s retry that keeps the backoff.
+var offlineSaved = OfflineState()
+offlineSaved.gates[1].backoff = 120
+let offlineRuntime = OfflineRuntime(state: offlineSaved, save: { offlineSaved = $0 })
+var offlineReply: ((Result<UsageHTTP.Response, Error>) -> Void)?
+let offline = FetchCoordinator(runtime: offlineRuntime, now: { clock }) { _, _, callback in offlineReply = callback }
+clock = 5000; finished = false
+precondition(try! offline.fetch(provider: 1, token: "mock", account: nil) { _ in finished = true })
+offlineReply?(.failure(URLError(.cannotFindHost)))
+drain0 { finished }
+precondition(offlineSaved.gates[1].blockedUntil == 5030 && offlineSaved.gates[1].backoff == 120 && offlineRuntime.issue(1) == "离线")
+// A timeout may have reached the server, so it still backs off.
+clock = 5030; finished = false
+precondition(try! offline.fetch(provider: 1, token: "mock", account: nil) { _ in finished = true })
+offlineReply?(.failure(URLError(.timedOut)))
+drain0 { finished }
+precondition(offlineSaved.gates[1].blockedUntil == 5030 + 240 && offlineSaved.gates[1].backoff == 240)
+print("PASS: offline failures retry every 30 s; timeouts keep the backoff")
 
 func drain(_ ready: () -> Bool) {
     let end = Date().addingTimeInterval(2)

@@ -186,7 +186,7 @@ final class OfflineRuntime {
         let effectiveStatus: UInt16 = status == 200 && !parsed ? 502 : status
         _ = iusage_complete(&gate, now, effectiveStatus, retryAfter, UInt32(requestGap))
         state.gates[provider] = SavedGate(gate)
-        errors[provider] = parsed ? nil : status == 429 ? "限流" : status == 401 || status == 403 ? "凭据被拒绝" : status == 0 ? "离线" : status == 200 ? "数据错误" : "HTTP \(status)"
+        errors[provider] = parsed ? nil : status == 429 ? "限流" : status == 401 || status == 403 ? "凭据被拒绝" : status <= 1 ? "离线" : status == 200 ? "数据错误" : "HTTP \(status)"
         if parsed { state.readings[provider] = SavedReading(five: usage.present & 1 != 0 ? usage.five_hour : nil, seven: usage.present & 2 != 0 ? usage.seven_day : nil, fetchedAt: now, fiveReset: usage.present & 4 != 0 ? usage.five_reset : nil, sevenReset: usage.present & 8 != 0 ? usage.seven_reset : nil) }
         try save(state)
     }

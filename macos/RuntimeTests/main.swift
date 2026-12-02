@@ -78,15 +78,15 @@ func alerts(_ five: Double, _ fiveReset: Int64, _ seven: Double = 10, now: Int64
 }
 precondition(alerts(79, 8200).isEmpty)
 // 20% left, worded and timed as on Windows, and only once.
-precondition(alerts(80, 8200) == ["5 小时额度剩余 20%，2h 后重置"])
+precondition(alerts(80, 8200) == ["5 小时额度剩余 20%，2.0h 后重置"])
 precondition(alerts(81, 8200).isEmpty && alerts(89, 8200).isEmpty)
-precondition(alerts(90, 8200) == ["5 小时额度剩余 10%，2h 后重置"])
-precondition(alerts(95, 8200) == ["5 小时额度剩余 5%，2h 后重置"])
+precondition(alerts(90, 8200) == ["5 小时额度剩余 10%，2.0h 后重置"])
+precondition(alerts(95, 8200) == ["5 小时额度剩余 5%，2.0h 后重置"])
 precondition(alerts(99, 8200).isEmpty && marks[0].level == 3)
 // A reset time that only drifts later is not a new window.
 precondition(alerts(97, 8203, now: 1090).isEmpty)
 // Once the old reset has passed, the new window can alert again.
-precondition(alerts(82, 30_000, now: 8300) == ["5 小时额度剩余 18%，6h 后重置"])
+precondition(alerts(82, 30_000, now: 8300) == ["5 小时额度剩余 18%，6.0h 后重置"])
 print("PASS: alerts deduplicate and rearm on a new window")
 
 

@@ -83,7 +83,11 @@ final class ClaudeRenewal {
             catch { return .finished(label ?? "无法保存缓存") }
             return .finished(label)
         }
-        guard case .success(let response) = result else { return complete(0, "离线") }
+        let response: UsageHTTP.Response
+        switch result {
+        case .success(let value): response = value
+        case .failure(let error): return complete(UsageHTTP.failureStatus(error), "离线")
+        }
         // Re-read only for a usable answer. If the store cannot be read now, the bytes
         // proved a moment ago stand in: losing tokens the server just issued is worse.
         let current = response.status == 200 ? ((try? store.read(record.source)) ?? record.data) : Data()

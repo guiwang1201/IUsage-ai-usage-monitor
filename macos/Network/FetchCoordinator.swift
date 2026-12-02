@@ -29,8 +29,8 @@ final class FetchCoordinator {
                         let status = discovery && response.status == 200 && org == nil ? 403 : response.status
                         try self.runtime.completeClaudeSession(now: self.now(), status: UInt16(clamping: status), retryAfter: response.retryAfter ?? 0,
                             body: String(data: response.body, encoding: .utf8) ?? "", organization: org, discovery: discovery)
-                    case .failure:
-                        try self.runtime.completeClaudeSession(now: self.now(), status: 0, retryAfter: 0, body: "", organization: nil, discovery: discovery)
+                    case .failure(let error):
+                        try self.runtime.completeClaudeSession(now: self.now(), status: UsageHTTP.failureStatus(error), retryAfter: 0, body: "", organization: nil, discovery: discovery)
                     }
                     completion(nil)
                 } catch { completion(error) }
@@ -57,8 +57,8 @@ final class FetchCoordinator {
                     case .success(let response):
                         let body = String(data: response.body, encoding: .utf8) ?? ""
                         try self.runtime.complete(provider: provider, now: self.now(), status: UInt16(clamping: response.status), retryAfter: response.retryAfter ?? 0, body: body)
-                    case .failure:
-                        try self.runtime.complete(provider: provider, now: self.now(), status: 0, body: "")
+                    case .failure(let error):
+                        try self.runtime.complete(provider: provider, now: self.now(), status: UsageHTTP.failureStatus(error), body: "")
                     }
                     completion(nil)
                 } catch { completion(error) }

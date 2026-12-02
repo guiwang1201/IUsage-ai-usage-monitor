@@ -60,6 +60,15 @@ final class UsageHTTP: NSObject, URLSessionDataDelegate {
             session.dataTask(with: request).resume()
         }
     }
+    /// A failure that proves nothing reached a server: the name did not resolve or no
+    /// connection (to the host or a proxy) could be made. Like Windows, such failures are
+    /// retried every 30 s without backoff; a timeout or a dropped connection is not one.
+    static func notSent(_ error: Error) -> Bool {
+        guard let error = error as? URLError else { return false }
+        return [.cannotFindHost, .dnsLookupFailed, .cannotConnectToHost, .notConnectedToInternet].contains(error.code)
+    }
+    /// The status `iusage_complete` takes for a transport failure.
+    static func failureStatus(_ error: Error) -> UInt16 { notSent(error) ? 1 : 0 }
     static func retryAfter(_ value: String?, now: Date = Date()) -> UInt32? {
         guard let value else { return nil }
         if let seconds = UInt64(value.trimmingCharacters(in: .whitespaces)) { return UInt32(min(seconds, UInt64(UInt32.max))) }
