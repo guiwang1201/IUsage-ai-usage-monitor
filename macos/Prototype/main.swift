@@ -65,6 +65,7 @@ final class Prototype: NSObject, NSApplicationDelegate {
             button.setAccessibilityLabel("IUsage 模拟数据：Claude，5 小时已用 32%，7 天已用 64%")
         }
         let controller = NSViewController()
+        // The height is fitted to the content below, once the rows are built.
         let root = NSView(frame: NSRect(x: 0, y: 0, width: 370, height: 500))
         controller.view = root
         let stack = NSStackView()
@@ -96,6 +97,10 @@ final class Prototype: NSObject, NSApplicationDelegate {
         footer.addArrangedSubview(hint)
         footer.addArrangedSubview(NSButton(title: "退出", target: self, action: #selector(quit)))
         stack.addArrangedSubview(footer)
+        // Fit the panel to its rows (all single-line, so the height does not change
+        // with the readings), with the same margin below as above, as on Windows.
+        stack.layoutSubtreeIfNeeded()
+        root.setFrameSize(NSSize(width: root.frame.width, height: ceil(stack.fittingSize.height) + 18 * 2))
         popover.contentViewController = controller
         popover.contentSize = root.frame.size
         popover.behavior = .transient
